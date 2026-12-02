@@ -18,6 +18,28 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
+- **"Ok Google, pon X en TuneBox" por voz desde el teléfono** (propuesto el 2
+  de diciembre de 2026, siguiente punto, hilo propio). El Nest no puede
+  mandar "pon X" a TuneBox: el Asistente del altavoz sólo usa los
+  proveedores de Google Home › Música (acuerdo con Google; las
+  Conversational Actions cerraron en junio de 2023). El Asistente del
+  *teléfono* sí manda la búsqueda a una app que la acepte, y si TuneBox está
+  transmitiendo, suena en el Nest. Hoy no hay `playFromSearch` en el repo.
+  - Manifiesto: `MEDIA_PLAY_FROM_SEARCH` en la actividad (y lo que pida
+    audio_service para que el `MediaSession` anuncie `ACTION_PLAY_FROM_SEARCH`).
+  - `PlayerService.playFromSearch(query, extras)`: buscar en InnerTube y
+    reproducir el primer resultado; si `extras` trae
+    `android.intent.extra.focus` de playlist/álbum/artista, cargar eso
+    entero; "mis me gusta" → la lista de me gusta; consulta vacía → seguir
+    donde se quedó.
+  - Sirve igual para la voz de Android Auto.
+  - Opcional, aparte: ajuste "volver a conectar con el último altavoz" para
+    que la orden encienda el Nest sin sesión abierta. Android 12+ limita
+    arrancar servicios en primer plano desde segundo plano: medir en el
+    Samsung.
+  - Confirmar en el Samsung si el Asistente nuevo (Gemini) sigue entregando
+    "en <app>" a apps de terceros.
+
 - **Cast: lo que queda tras voz y volumen** (2 de diciembre de 2026; lo
   medido está en Hecho).
   - "Siguiente/anterior canción" por voz **no se puede arreglar desde la
