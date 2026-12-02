@@ -18,6 +18,10 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
+- **Release 0.1.14** (`0.1.14+15`, 2 de diciembre de 2026): voz "pon X en
+  TuneBox" y volumen de Cast. Tag `v0.1.14` empujado; el workflow de release
+  espera la aprobación para firmar y publicar.
+
 - **Voz "pon X en TuneBox": lo que queda** (el código está hecho el 2 de
   diciembre de 2026; ver Hecho).
   - **Probarlo de verdad con el Asistente** en el Samsung: "Ok Google, pon
