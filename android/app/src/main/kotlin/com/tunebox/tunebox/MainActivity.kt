@@ -35,6 +35,9 @@ class MainActivity : AudioServiceActivity() {
 
         CastControl.bind(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
 
+        VoiceSearch.bind(flutterEngine.dartExecutor.binaryMessenger)
+        VoiceSearch.receive(intent)
+
         val installer = Installer(this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -56,6 +59,13 @@ class MainActivity : AudioServiceActivity() {
                     result.success(false)
                 }
             }
+    }
+
+    // "Play X on TuneBox" while the app is already open: singleTop delivers it
+    // here rather than starting a second activity.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        VoiceSearch.receive(intent)
     }
 
     // The account chooser reports back here; anything it does not claim is

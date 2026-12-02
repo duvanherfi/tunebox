@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -237,6 +238,26 @@ Future<void> main() async {
     } catch (error) {
       debugPrint('Cast unavailable: $error');
     }
+  }
+
+  // "Ok Google, play X on TuneBox" that opened the app, or arrived while it was
+  // open. Asked for only now, after Cast has had its chance to reconnect, so a
+  // request made while casting plays on the speaker. Not awaited: the search
+  // is a network round trip and the screen should not wait for it.
+  if (Platform.isAndroid) {
+    const voice = MethodChannel('com.tunebox.tunebox/voice_search');
+    Future<void> handle(Object? request) async {
+      if (request is! Map) return;
+      await playerService.playFromSearch(
+        request['query'] as String? ?? '',
+        (request['extras'] as Map?)?.cast<String, dynamic>(),
+      );
+    }
+
+    voice.setMethodCallHandler((call) async {
+      if (call.method == 'search') await handle(call.arguments);
+    });
+    unawaited(voice.invokeMethod<Object?>('take').then(handle));
   }
 
   // What the launcher's widget shows, for as long as the app is alive; its

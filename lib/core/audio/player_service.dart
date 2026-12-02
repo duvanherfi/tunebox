@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../data/models/playlist.dart';
+import '../../data/models/search.dart';
 import '../../data/models/song.dart';
 import '../../data/play_history.dart';
 import '../../data/audio_cache.dart';
@@ -1456,6 +1457,133 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     final index = source.indexWhere((song) => song.videoId == videoId);
     if (index < 0) return;
     await setQueue(source, startIndex: index);
+  }
+
+  /// What the Assistant sends for "play X on TuneBox", spoken to the phone or
+  /// to a car.
+  ///
+  /// The query is whatever the listener said after "play", already stripped of
+  /// the app's name. The Assistant sometimes adds a `focus` telling what kind
+  /// of thing it heard — an artist, an album, a playlist — and that decides
+  /// which row of the search is meant; without one, YouTube's own top result
+  /// is the best guess there is, since it is what the same words typed into
+  /// the app would put first.
+  ///
+  /// Nothing here throws: a spoken request that finds nothing, or no network,
+  /// is the same as a car shelf that comes back empty — the Assistant already
+  /// answered the listener, and an error has nobody to show itself to.
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final spoken = query.trim();
+    final focus = extras?[_focusKey] as String?;
+
+    // "Play some music on TuneBox" arrives empty: carry on with what was
+    // playing, or with the most recent thing when the app has just started.
+    if (spoken.isEmpty) {
+      if (currentSong != null) return play();
+      final recent = _history.songs.take(100).toList();
+      if (recent.isNotEmpty) await setQueue(recent);
+      return;
+    }
+
+    final own = _ownShelf(spoken);
+    if (own != null) {
+      final songs = switch (own) {
+        _likesId => await _fromAccount(_innertube.likedSongs),
+        _downloadsId => _downloads.songs,
+        _ => const <Song>[],
+      };
+      if (songs.isNotEmpty) await setQueue(songs);
+      return;
+    }
+
+    final SearchResults results;
+    try {
+      results = await _innertube.search(spoken);
+    } catch (_) {
+      return;
+    }
+
+    final wanted = switch (focus) {
+      _artistFocus => CollectionKind.artist,
+      _albumFocus => CollectionKind.album,
+      _playlistFocus => CollectionKind.playlist,
+      _ => null,
+    };
+    final tracks = results.results.where((r) => r.song != null);
+    final pick = wanted != null
+        ? results.results.where((r) => r.kind == wanted).firstOrNull
+        // A track was asked for: the first track, even when an artist card
+        // sits above it.
+        : focus == _songFocus
+            ? tracks.firstOrNull
+            : results.results.firstOrNull;
+    final chosen = pick ?? tracks.firstOrNull;
+    if (chosen == null) return;
+
+    final song = chosen.song;
+    if (song != null) {
+      // One track asked for by voice is a radio, not a queue of one that ends
+      // three minutes later in silence.
+      return startRadio(song);
+    }
+
+    final id = chosen.collection!.browseId;
+    final List<Song> songs;
+    try {
+      songs = (await switch (chosen.kind) {
+        CollectionKind.album => _innertube.albumPage(id),
+        CollectionKind.artist ||
+        CollectionKind.profile =>
+          _innertube.artistPage(id),
+        _ => _innertube.playlistPage(id),
+      })
+          .songs;
+    } catch (_) {
+      return;
+    }
+    if (songs.isNotEmpty) await setQueue(songs);
+  }
+
+  // MediaStore's content types, which is how the Assistant names what it
+  // heard (`MediaStore.EXTRA_MEDIA_FOCUS`).
+  static const _focusKey = 'android.intent.extra.focus';
+  static const _artistFocus = 'vnd.android.cursor.item/artist';
+  static const _albumFocus = 'vnd.android.cursor.item/album';
+  static const _playlistFocus = 'vnd.android.cursor.item/playlist';
+  static const _songFocus = 'vnd.android.cursor.item/audio';
+
+  /// Whether the words name one of the listener's own shelves rather than
+  /// something to look up. Only the possessive forms count: "Me gusta" alone is
+  /// also a song, and the listener who says it may well mean the song.
+  String? _ownShelf(String spoken) {
+    final said = spoken.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    bool names(String label, List<String> also) {
+      final shelf = label.toLowerCase();
+      return also.contains(said) || said == 'mis $shelf' || said == 'my $shelf';
+    }
+
+    if (names(_browseLabels.likes, const [
+      'mis me gusta',
+      'mis favoritas',
+      'mis canciones favoritas',
+      'canciones que me gustan',
+      'my likes',
+      'my liked songs',
+      'liked songs',
+      'my favorites',
+      'my favourites',
+    ])) {
+      return _likesId;
+    }
+    if (names(_browseLabels.downloads,
+        const ['mis descargas', 'my downloads', 'downloaded songs'])) {
+      return _downloadsId;
+    }
+    return null;
   }
 
   @override

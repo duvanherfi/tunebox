@@ -18,27 +18,20 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
-- **"Ok Google, pon X en TuneBox" por voz desde el teléfono** (propuesto el 2
-  de diciembre de 2026, siguiente punto, hilo propio). El Nest no puede
-  mandar "pon X" a TuneBox: el Asistente del altavoz sólo usa los
-  proveedores de Google Home › Música (acuerdo con Google; las
-  Conversational Actions cerraron en junio de 2023). El Asistente del
-  *teléfono* sí manda la búsqueda a una app que la acepte, y si TuneBox está
-  transmitiendo, suena en el Nest. Hoy no hay `playFromSearch` en el repo.
-  - Manifiesto: `MEDIA_PLAY_FROM_SEARCH` en la actividad (y lo que pida
-    audio_service para que el `MediaSession` anuncie `ACTION_PLAY_FROM_SEARCH`).
-  - `PlayerService.playFromSearch(query, extras)`: buscar en InnerTube y
-    reproducir el primer resultado; si `extras` trae
-    `android.intent.extra.focus` de playlist/álbum/artista, cargar eso
-    entero; "mis me gusta" → la lista de me gusta; consulta vacía → seguir
-    donde se quedó.
-  - Sirve igual para la voz de Android Auto.
+- **Voz "pon X en TuneBox": lo que queda** (el código está hecho el 2 de
+  diciembre de 2026; ver Hecho).
+  - **Probarlo de verdad con el Asistente** en el Samsung: "Ok Google, pon
+    Soda Stereo en TuneBox", con la app cerrada, abierta y transmitiendo al
+    Nest. Confirmar si el Asistente nuevo (Gemini) sigue entregando "en <app>"
+    a apps de terceros, y qué `focus`/extras manda de verdad.
+  - El camino por la sesión viva (`onPlayFromSearch` de audio_service) no se
+    pudo disparar desde `adb`; lo probará el Asistente.
+  - Android Auto: la voz del coche usa la misma `playFromSearch`; falta verlo
+    en el DHU.
   - Opcional, aparte: ajuste "volver a conectar con el último altavoz" para
     que la orden encienda el Nest sin sesión abierta. Android 12+ limita
     arrancar servicios en primer plano desde segundo plano: medir en el
     Samsung.
-  - Confirmar en el Samsung si el Asistente nuevo (Gemini) sigue entregando
-    "en <app>" a apps de terceros.
 
 - **Cast: lo que queda tras voz y volumen** (2 de diciembre de 2026; lo
   medido está en Hecho).
@@ -436,6 +429,27 @@ versión.
   repintado, ya contesta null. Si vuelve a salir, ahí es donde hay que mirar.
 
 ## Hecho
+
+- **"Pon X en TuneBox" por voz** (2 de diciembre de 2026).
+  - `PlayerService.playFromSearch`: consulta vacía → seguir (o el historial);
+    "mis me gusta"/"my likes"/"mis descargas" (sólo formas posesivas: "me
+    gusta" a secas también es una canción) → esa lista sin buscar; si no,
+    busca en InnerTube y el `android.intent.extra.focus` elige artista,
+    álbum, playlist o canción; sin foco, el primer resultado de YouTube. Una
+    canción arranca radio. Sin red no hace nada ni lanza. Tests en
+    `test/voice_search_test.dart`.
+  - audio_service ya anunciaba `ACTION_PLAY_FROM_SEARCH`. Con la app cerrada
+    el Asistente abre la actividad con `MEDIA_PLAY_FROM_SEARCH` (filtro nuevo
+    en el manifiesto): `VoiceSearch.kt` guarda el intent hasta que Dart lo
+    pide (`take`, tras iniciar Cast, para que suene en el altavoz si hay
+    sesión) y con la app abierta lo empuja por `onNewIntent`.
+  - Medido en el Samsung con `am start` (build release, misma firma): en frío
+    "bohemian" sonó; con la app abierta "bohemian rhapsody" con foco de
+    canción sonó, "mis me gusta" puso los me gusta, un álbum con foco y
+    "soda stereo" sin foco sonaron. Ojo con `adb shell am start --es query
+    "a b"`: el shell remoto parte la consulta; citarla dentro de comillas
+    del `adb shell "..."`. El aleatorio se respeta (se restaura del punto de
+    reanudación), así que un álbum puede empezar por cualquier pista.
 
 - **Cast: volumen del Nest desde el teléfono** (2 de diciembre de 2026). Medido
   en el Samsung (build release instalada encima, misma firma) contra el Nest:
