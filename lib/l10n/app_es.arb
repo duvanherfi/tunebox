@@ -372,5 +372,6 @@
   "castSearching": "Buscando altavoces y televisores…",
   "castSameWifi": "Tienen que estar en la misma Wi-Fi que este teléfono.",
   "castPlayingOn": "Sonando aquí",
-  "castStop": "Reproducir en este teléfono"
+  "castStop": "Reproducir en este teléfono",
+  "castVolume": "Volumen del altavoz"
 }

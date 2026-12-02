@@ -372,5 +372,6 @@
   "castSearching": "Looking for speakers and TVs…",
   "castSameWifi": "They have to be on the same Wi-Fi as this phone.",
   "castPlayingOn": "Playing here",
-  "castStop": "Play on this phone"
+  "castStop": "Play on this phone",
+  "castVolume": "Speaker volume"
 }

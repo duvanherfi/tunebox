@@ -18,6 +18,24 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
+- **Cast: voz del Google Home y volumen** (diagnóstico y código del 2 de
+  diciembre de 2026). El diagnóstico completo (Nest Mini "Casa Duvandy",
+  192.168.1.16, medido con `pychromecast`) está en Hecho. Queda:
+  - **"Siguiente/anterior canción" por voz: código hecho, sin probar.** El
+    receiver nuevo anuncia `QUEUE_NEXT|QUEUE_PREV` tras cada LOAD, intercepta
+    `QUEUE_UPDATE` y reenvía `{type: next|previous}` por
+    `urn:x-cast:com.tunebox.control`; `CastControl.kt` lo escucha en la
+    `CastSession` y `PlayerService` llama a `skipToNext/Previous`. **Falta
+    empujar a `main`** (GitHub Pages despliega el receiver; lo usa todo el que
+    transmite) y probar en el Nest: `supportedMediaCommands` debería pasar de
+    12303 a 12495, y "Ok Google, siguiente canción" debe avanzar la cola del
+    teléfono en vez de abrir YouTube Music. Si el Asistente manda
+    `QUEUE_NEXT` en vez de `QUEUE_UPDATE`, añadir ese interceptor.
+  - El teléfono tardó ~17 s en ver el Nest al abrir la hoja de Cast
+    (`activeScan=false`). Revisar si la hoja pide escaneo activo.
+  - El slider manda un `setVolume` por cada movimiento del dedo; si el eco del
+    Nest lo hace saltar al arrastrar, limitarlo.
+
 - **Google Cast: lo que falta tras la integración de audio** (25 de noviembre
   de 2026). Lo hecho está abajo, en Hecho. Queda:
   - **Canción del teléfono por Cast: probada** el 25 de noviembre de 2026 en
@@ -398,6 +416,27 @@ versión.
   repintado, ya contesta null. Si vuelve a salir, ahí es donde hay que mirar.
 
 ## Hecho
+
+- **Cast: volumen del Nest desde el teléfono** (2 de diciembre de 2026). Medido
+  en el Samsung (build release instalada encima, misma firma) contra el Nest:
+  - Diagnóstico previo: el Asistente sólo ofrece lo que el receiver anuncia
+    (TuneBox anunciaba 12303, sin QUEUE_NEXT/PREV; YouTube Music 311361), y
+    "siguiente canción" cerraba TuneBox y abría YouTube Music. Las teclas de
+    volumen del teléfono bajaban el móvil (`remoteSpeaker=false`) porque la
+    sesión de audio_service era local. "Sube el volumen" por voz ya lo hacía
+    el propio Nest.
+  - Ahora, mientras hay sesión, `PlayerService` publica
+    `RemoteAndroidPlaybackInfo` (absoluto, 20 pasos) y atiende
+    `androidSet/AdjustRemoteVolume`: tres pulsaciones de subir llevaron el
+    Nest de 0.2 a 0.35, dos de bajar a 0.25. Al volver al teléfono la sesión
+    vuelve a `LOCAL`.
+  - El volumen cambiado fuera de la app (fijado a 0.4 desde el Mac, como haría
+    la voz) llega por `Cast.Listener.onVolumeChanged` en `CastControl.kt`:
+    sesión `current=8` y slider al 40 %.
+  - Slider en la hoja de Cast: tocar al 80 % dejó el Nest en 0.8.
+  - De paso: `skipToPrevious` rebobinaba con `_player.seek`, el reproductor
+    local, así que con Cast o vídeo "anterior" tras 3 s no hacía nada. Ahora
+    usa `seek()`.
 
 - **Google Cast de audio, integrado y probado en dispositivo** (25 de
   noviembre de 2026). Samsung real + Nest Mini con el receiver `D2CA181C`:

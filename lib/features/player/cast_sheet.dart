@@ -110,6 +110,35 @@ class _CastSheetState extends State<_CastSheet> {
                   title: Text(current.friendlyName),
                   subtitle: Text(l10n.castPlayingOn),
                 ),
+                // The speaker's own volume: the same level its buttons, the
+                // Assistant and the phone's volume keys move.
+                ValueListenableBuilder<double?>(
+                  valueListenable: _cast.volume,
+                  builder: (context, level, _) => level == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 8),
+                              Icon(
+                                level == 0
+                                    ? Icons.volume_off_rounded
+                                    : Icons.volume_up_rounded,
+                                semanticLabel: l10n.castVolume,
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  value: level.clamp(0.0, 1.0),
+                                  semanticFormatterCallback: (value) =>
+                                      '${(value * 100).round()}%',
+                                  onChanged: _cast.setVolume,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
                 ListTile(
                   leading: const Icon(Icons.phone_android_rounded),
                   title: Text(l10n.castStop),

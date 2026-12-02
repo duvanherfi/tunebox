@@ -360,8 +360,44 @@
 
   playerManager.addEventListener(
     cast.framework.events.EventType.PLAYER_LOAD_COMPLETE,
-    showTrack,
+    () => {
+      showTrack();
+      announceQueue();
+    },
   );
+
+  // The queue lives on the phone: this page only ever holds one track. A
+  // voice "next" on a smart speaker is offered only when the receiver claims
+  // QUEUE_NEXT; without it the Assistant hands the request to its default
+  // music provider, which closes this app (measured on a Nest Mini). So the
+  // commands are claimed here and the jump is passed back to the phone, which
+  // loads whatever comes next.
+  const controlNamespace = 'urn:x-cast:com.tunebox.control';
+  const Command = cast.framework.messages.Command;
+  function announceQueue() {
+    const supported = playerManager.getSupportedMediaCommands();
+    const wanted = supported | Command.QUEUE_NEXT | Command.QUEUE_PREV;
+    if (wanted !== supported) {
+      playerManager.setSupportedMediaCommands(wanted, true);
+    }
+  }
+  function forwardJump(jump) {
+    if (!jump) return;
+    context.sendCustomMessage(controlNamespace, undefined, {
+      type: jump > 0 ? 'next' : 'previous',
+    });
+  }
+  playerManager.setMessageInterceptor(
+    cast.framework.messages.MessageType.QUEUE_UPDATE,
+    (request) => {
+      forwardJump(request.jump);
+      // Dropped rather than handled: there is no queue here to move through,
+      // and the phone answers with a fresh LOAD.
+      return null;
+    },
+  );
+  // Registered before start() so the namespace is declared to senders.
+  context.addCustomMessageListener(controlNamespace, () => {});
 
   // Temporary probe: which of the remote's buttons reach this page, and as
   // what. A key that arrives as a keydown can be bound to an action here; one

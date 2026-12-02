@@ -1115,4 +1115,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get castStop => 'Play on this phone';
+
+  @override
+  String get castVolume => 'Speaker volume';
 }

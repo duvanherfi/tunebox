@@ -33,6 +33,8 @@ class MainActivity : AudioServiceActivity() {
             CastLocks.CHANNEL,
         ).setMethodCallHandler { call, result -> CastLocks.handle(applicationContext, call, result) }
 
+        CastControl.bind(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+
         val installer = Installer(this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

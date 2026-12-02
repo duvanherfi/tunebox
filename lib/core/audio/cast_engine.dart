@@ -9,6 +9,10 @@ import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 /// What the receiver is doing, read straight off the protocol.
 enum CastPlayerState { idle, loading, buffering, playing, paused }
 
+/// A queue jump asked for on the receiver's side — a smart speaker's
+/// Assistant, mostly — and passed back here, where the queue lives.
+enum CastRemoteCommand { next, previous }
+
 /// The Cast receiver as a playback engine: the third one beside `just_audio`
 /// and libmpv, driven the same way by [PlayerService].
 ///
@@ -44,6 +48,10 @@ class CastEngine {
   static const _statusChannel =
       MethodChannel('com.felnanuke.google_cast.remote_media_client');
 
+  /// Ours (`CastControl.kt`): receiver messages and the speaker's volume.
+  static const _controlChannel =
+      MethodChannel('com.tunebox.tunebox/cast_control');
+
   bool _ready = false;
 
   /// The device a session is open with, or null. Drives the button.
@@ -66,6 +74,14 @@ class CastEngine {
   final _finished = StreamController<void>.broadcast();
   final _failed = StreamController<void>.broadcast();
   final _sessions = StreamController<bool>.broadcast();
+  final _commands = StreamController<CastRemoteCommand>.broadcast();
+
+  /// The speaker's own volume, 0–1, as it last reported it; null without a
+  /// session. Moves when someone asks the speaker by voice as well.
+  final volume = ValueNotifier<double?>(null);
+
+  /// Jumps through the queue asked for on the receiver's side.
+  Stream<CastRemoteCommand> get commands => _commands.stream;
 
   /// Any movement of the remote player: state, position, length.
   Stream<void> get changes => _changes.stream;
@@ -102,6 +118,13 @@ class CastEngine {
     // the one that replaces ours.
     GoogleCastRemoteMediaClient.instance;
     _statusChannel.setMethodCallHandler(_onStatus);
+    _controlChannel.setMethodCallHandler(onControl);
+    try {
+      await _controlChannel.invokeMethod<void>('attach');
+    } on MissingPluginException {
+      // A background engine without the activity: no voice commands, the
+      // rest of casting still works.
+    }
 
     GoogleCastSessionManager.instance.currentSessionStream.listen((session) {
       final state = session?.connectionState;
@@ -112,6 +135,7 @@ class CastEngine {
       final was = device.value;
       if (now?.deviceID == was?.deviceID) return;
       device.value = now;
+      if (now != null) volume.value ??= session?.currentDeviceVolume;
       if ((now != null) != (was != null)) {
         if (now == null) {
           _reset();
@@ -127,6 +151,7 @@ class CastEngine {
   Duration lastPosition = Duration.zero;
 
   void _reset() {
+    volume.value = null;
     lastPosition = livePosition;
     state = CastPlayerState.idle;
     position = Duration.zero;
@@ -208,6 +233,40 @@ class CastEngine {
   }
 
   Future<void> stop() => GoogleCastRemoteMediaClient.instance.stop();
+
+  /// The speaker's volume, not the stream's: the same knob as its own
+  /// buttons and the Assistant, so the three never disagree.
+  Future<void> setVolume(double level) async {
+    if (!connected) return;
+    final clamped = level.clamp(0.0, 1.0);
+    volume.value = clamped;
+    try {
+      await _controlChannel.invokeMethod<void>('setVolume', clamped);
+    } on MissingPluginException {
+      GoogleCastSessionManager.instance.setDeviceVolume(clamped);
+    }
+  }
+
+  /// What `CastControl.kt` reports. Commands are passed on whatever the
+  /// session state; [PlayerService] ignores them when it is not casting.
+  @visibleForTesting
+  Future<dynamic> onControl(MethodCall call) async {
+    switch (call.method) {
+      case 'volume':
+        final level = call.arguments;
+        // Taken even before [connected]: the native session reports its
+        // level the moment it starts, which can be ahead of the plugin's own
+        // session event.
+        if (level is num) volume.value = level.toDouble();
+      case 'command':
+        final command = switch (call.arguments) {
+          'next' => CastRemoteCommand.next,
+          'previous' => CastRemoteCommand.previous,
+          _ => null,
+        };
+        if (command != null) _commands.add(command);
+    }
+  }
 
   Future<dynamic> _onStatus(MethodCall call) async {
     try {

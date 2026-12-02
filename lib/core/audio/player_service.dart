@@ -903,6 +903,53 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
       if (casting) unawaited(_advance());
     });
     _cast.sessions.listen((open) => unawaited(_onCastSession(open)));
+    // "Hey Google, next song" on the speaker: the receiver claims the queue
+    // commands so the Assistant keeps the request, then hands it back here.
+    _cast.commands.listen((command) {
+      if (!casting) return;
+      unawaited(switch (command) {
+        CastRemoteCommand.next => skipToNext(),
+        CastRemoteCommand.previous => skipToPrevious(),
+      });
+    });
+    _cast.volume.addListener(_publishVolume);
+  }
+
+  /// Steps of the speaker's volume as the phone's keys see it. Cast devices
+  /// take any level from 0 to 1; twenty steps is what Android's own Cast
+  /// volume dialog offers, and a press should feel the same as there.
+  static const _castVolumeSteps = 20;
+
+  /// While casting the media session is a remote one, so the phone's volume
+  /// keys move the speaker rather than the phone's silent music stream.
+  /// Without this they turned the phone down and the Nest never heard.
+  void _publishVolume() {
+    final level = _cast.volume.value;
+    final AndroidPlaybackInfo info = casting && level != null
+        ? RemoteAndroidPlaybackInfo(
+            volumeControlType: AndroidVolumeControlType.absolute,
+            maxVolume: _castVolumeSteps,
+            volume: (level * _castVolumeSteps).round(),
+          )
+        : LocalAndroidPlaybackInfo();
+    if (androidPlaybackInfo.valueOrNull == info) return;
+    androidPlaybackInfo.add(info);
+  }
+
+  @override
+  Future<void> androidSetRemoteVolume(int volumeIndex) async {
+    if (!casting) return;
+    await _cast.setVolume(volumeIndex / _castVolumeSteps);
+  }
+
+  @override
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async {
+    final level = _cast.volume.value;
+    if (!casting || level == null) return;
+    final step = (level * _castVolumeSteps).round() + direction.index;
+    await _cast.setVolume(step / _castVolumeSteps);
   }
 
   /// Hands the track across when a session opens or closes.
@@ -921,6 +968,7 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     _castIdleTimer = null;
     unawaited(CastLocks.session(open));
     _setCastLocks(open);
+    _publishVolume();
     // Starts the grace period right away: a session opened over a restored
     // queue loads nothing, so no status change would ever come to start it.
     if (open) _syncCastLocks();
@@ -1696,7 +1744,9 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     // Matches the convention every music player uses: rewind first, and only
     // change track when already near the start.
     if (_enginePosition > const Duration(seconds: 3)) {
-      await _player.seek(Duration.zero);
+      // [seek], not the local player's: while casting or showing video the
+      // track is not in just_audio, and rewinding it did nothing audible.
+      await seek(Duration.zero);
       return;
     }
     await previousTrack();

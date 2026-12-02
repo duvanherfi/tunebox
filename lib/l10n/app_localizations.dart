@@ -2137,6 +2137,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Play on this phone'**
   String get castStop;
+
+  /// No description provided for @castVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker volume'**
+  String get castVolume;
 }
 
 class _AppLocalizationsDelegate

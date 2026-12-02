@@ -73,3 +73,11 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Same version flutter_chrome_cast builds against; its dependency is not
+    // exported, and CastControl talks to the session directly for the two
+    // things the plugin does not pass along: custom messages and the
+    // speaker's own volume changes.
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+}
