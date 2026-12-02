@@ -18,23 +18,21 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
-- **Cast: voz del Google Home y volumen** (diagnóstico y código del 2 de
-  diciembre de 2026). El diagnóstico completo (Nest Mini "Casa Duvandy",
-  192.168.1.16, medido con `pychromecast`) está en Hecho. Queda:
-  - **"Siguiente/anterior canción" por voz: código hecho, sin probar.** El
-    receiver nuevo anuncia `QUEUE_NEXT|QUEUE_PREV` tras cada LOAD, intercepta
-    `QUEUE_UPDATE` y reenvía `{type: next|previous}` por
-    `urn:x-cast:com.tunebox.control`; `CastControl.kt` lo escucha en la
-    `CastSession` y `PlayerService` llama a `skipToNext/Previous`. **Falta
-    empujar a `main`** (GitHub Pages despliega el receiver; lo usa todo el que
-    transmite) y probar en el Nest: `supportedMediaCommands` debería pasar de
-    12303 a 12495, y "Ok Google, siguiente canción" debe avanzar la cola del
-    teléfono en vez de abrir YouTube Music. Si el Asistente manda
-    `QUEUE_NEXT` en vez de `QUEUE_UPDATE`, añadir ese interceptor.
+- **Cast: lo que queda tras voz y volumen** (2 de diciembre de 2026; lo
+  medido está en Hecho).
+  - "Siguiente/anterior canción" por voz **no se puede arreglar desde la
+    app**: el Asistente no se lo manda a receivers de terceros. Sólo
+    reabrirlo si Google ofrece otra vez una integración de proveedor de
+    música para el Asistente.
   - El teléfono tardó ~17 s en ver el Nest al abrir la hoja de Cast
     (`activeScan=false`). Revisar si la hoja pide escaneo activo.
   - El slider manda un `setVolume` por cada movimiento del dedo; si el eco del
     Nest lo hace saltar al arrastrar, limitarlo.
+  - **El Nest cachea el receiver más allá del `max-age=600`** de GitHub
+    Pages: tras el push siguió con el `receiver.js` viejo hasta que se
+    reinició. Antes de dar por probado un cambio del receiver, comprobar con
+    `pychromecast` (`cc.socket_client.app_namespaces` incluye
+    `urn:x-cast:com.tunebox.control` en el nuevo) o reiniciar el altavoz.
 
 - **Google Cast: lo que falta tras la integración de audio** (25 de noviembre
   de 2026). Lo hecho está abajo, en Hecho. Queda:
@@ -434,6 +432,17 @@ versión.
     la voz) llega por `Cast.Listener.onVolumeChanged` en `CastControl.kt`:
     sesión `current=8` y slider al 40 %.
   - Slider en la hoja de Cast: tocar al 80 % dejó el Nest en 0.8.
+  - **Voz "siguiente canción": medido que no depende de nosotros.** El
+    receiver nuevo anuncia `QUEUE_NEXT|QUEUE_PREV` (12495) y reenvía los
+    saltos al teléfono: un `QUEUE_UPDATE` mandado desde el Mac pasó de Break
+    My Heart a Poker Face en la cola del teléfono. Pero el Asistente no lo
+    manda: con TuneBox abrió YouTube Music igual, y con el Default Media
+    Receiver de Google (`CC1AD845`) y una cola real de tres pistas no hizo
+    nada (la cola sí avanzaba con `queue_next` desde el Mac). El Asistente
+    sólo hace siguiente/anterior con proveedores integrados (YouTube Music,
+    Spotify); pausa, reanudar y volumen sí son genéricos. Se deja lo del
+    receiver: sirve a cualquier otro emisor que pida siguiente/anterior
+    (los controles de Google Home, otro teléfono).
   - De paso: `skipToPrevious` rebobinaba con `_player.seek`, el reproductor
     local, así que con Cast o vídeo "anterior" tras 3 s no hacía nada. Ahora
     usa `seek()`.
