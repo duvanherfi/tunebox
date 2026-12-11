@@ -110,6 +110,13 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   generate: true
+  # Plugins on Apple platforms build through CocoaPods, not Swift Package
+  # Manager. Under SwiftPM a plugin keeps the platform floor its own
+  # Package.swift declares (10.14 for the inappwebview beta), which the CI
+  # runner's Xcode refuses to compile; under CocoaPods the Podfile raises every
+  # pod to the app's macOS 12.
+  config:
+    enable-swift-package-manager: false
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

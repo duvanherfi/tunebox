@@ -112,7 +112,10 @@ jobs:
 
   windows:
     name: Build Windows release
-    runs-on: windows-latest
+    # Not windows-latest: its Visual Studio 2026 (MSVC 14.52) removed
+    # <experimental/coroutine>, which flutter_inappwebview_windows (C++/WinRT
+    # in C++17) and permission_handler_windows (/await) still use.
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
