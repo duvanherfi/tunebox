@@ -63,11 +63,12 @@ decidir, no de programar, y están arriba del todo.
         Linux queda como antes (sin login, como con la 6.1.5).
   - [ ] Ver el CI completo en verde (Linux, Windows, macOS no se compilaron
         aquí).
-  - [ ] macOS: Flutter migró el proyecto a SwiftPM y subió el Podfile a
-        macOS 12.0; sin compilar aquí por falta de CocoaPods.
+  - [x] macOS: Flutter migró el proyecto a SwiftPM y subió el Podfile a
+        macOS 12.0; compilado y probado tras instalar CocoaPods.
   - [x] Inicio de sesión con la beta en el emulador (release, Flutter 3.50.3):
         funciona.
-  - [ ] Sin probar: macOS (aquí no hay CocoaPods) y Windows.
+  - [x] macOS: con CocoaPods instalado (brew), el release compila y arranca.
+  - [ ] Sin probar: Windows (solo en CI).
 
 - **Release 0.1.14** (`0.1.14+15`, 2 de diciembre de 2026): voz "pon X en
   TuneBox" y volumen de Cast. Tag `v0.1.14` empujado; el workflow de release
