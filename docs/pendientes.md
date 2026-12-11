@@ -18,6 +18,37 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
+- **Estabilidad sin red / Xiaomi** (11 de diciembre de 2026, en curso).
+  Diagnóstico en el emulador `tunebox_test` cortando Wi‑Fi y datos con la
+  pantalla apagada: al cambiar de pista sin red, `_resolve` falla, `_advance`
+  se come el resto de la cola en segundos y, al final, sale sin `stop()`: la
+  sesión queda en PLAYING muda y no se recupera al volver la red.
+  - [x] `NetworkStatus` (connectivity_plus + sonda a `music.youtube.com:443`).
+  - [x] `_playIndex`: sin red, esperar la conexión y reintentar la misma pista
+        en vez de saltarla; un fallo real de YouTube sigue saltando.
+  - [x] Final de cola sin radio: pausar, no dejar un PLAYING fantasma.
+  - [x] Precarga de las dos siguientes pistas a la caché; `_resolve` toca la
+        red solo si no hay archivo completo.
+  - [x] Wake lock + WifiLock también en reproducción local (CastLocks por
+        titular).
+  - [x] Barra de estado de red en la app.
+  - [x] Registrar el motivo de cada fallo de `_resolve`.
+  - [x] Tests: espera sin red, pausa durante la espera, radio sin red,
+        rechazo con red, final de cola en pausa; `NetworkStatus`.
+  - [x] Verificado en el emulador: a los 15 s las dos siguientes pistas están
+        en disco; sin red, la siguiente suena desde disco; la primera no
+        precargada queda en BUFFERING con la barra "sin conexión" y arranca
+        sola al volver la red. Wake lock activo mientras suena.
+  - [ ] Validar en el Xiaomi real (pantalla apagada 20–30 min, en movimiento)
+        y mirar `adb logcat | grep PlayerService` si algo falla.
+  - Ojo: sin red InnerTube envuelve el error de socket en
+    `InnertubeException`, así que la clasificación se hace con la sonda de
+    `NetworkStatus`, no con el tipo de excepción.
+  - Sin commitear todavía. `android/gradle.properties` y
+    `analysis_options.yaml` aparecieron modificados por herramientas (migrador
+    de Flutter 3.47.4 de fvm), no por este cambio: no van en el commit.
+  - Fuera de este hilo: pedir la exención de batería / autoarranque MIUI.
+
 - **Release 0.1.14** (`0.1.14+15`, 2 de diciembre de 2026): voz "pon X en
   TuneBox" y volumen de Cast. Tag `v0.1.14` empujado; el workflow de release
   espera la aprobación para firmar y publicar.

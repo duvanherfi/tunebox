@@ -19,6 +19,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/browser_session.dart';
 import 'features/shared/app_background.dart';
+import 'features/shared/network_status_bar.dart';
 import 'data/account_store.dart';
 import 'data/audio_cache.dart';
 import 'data/backup.dart';
@@ -27,6 +28,7 @@ import 'data/downloads.dart';
 import 'data/home_widget_bridge.dart';
 import 'data/likes.dart';
 import 'data/music_folders.dart';
+import 'data/network_status.dart';
 import 'data/saved_collections.dart';
 import 'data/local_playlists.dart';
 import 'data/play_history.dart';
@@ -67,6 +69,10 @@ late final RecentSearches recentSearches;
 final RetiredIds retiredIds = RetiredIds();
 late final ResumePoint resumePoint;
 late final Updates updates;
+
+/// Whether YouTube can be reached: drives the queue's wait-instead-of-skip and
+/// the bar that says the app is offline.
+final NetworkStatus network = NetworkStatus();
 
 /// The navigator, reachable from things that are not widgets. The nightstand's
 /// charge watcher is the first of them: it lives on a stream, not on a screen.
@@ -161,6 +167,10 @@ Future<void> main() async {
   resumePoint = ResumePoint();
   await resumePoint.load();
 
+  // Not awaited: the first answer is a platform call, and until it comes the
+  // app is assumed online, which is what it assumed before this existed.
+  unawaited(network.start());
+
   playerService = await AudioService.init(
     builder: () => PlayerService(
       innertube,
@@ -182,6 +192,7 @@ Future<void> main() async {
         repeat: l10n.repeat,
         radio: l10n.menuRadio,
       ),
+      network: network,
     ),
     config: AudioServiceConfig(
       androidNotificationChannelId: 'com.tunebox.tunebox.audio',
@@ -353,7 +364,11 @@ class TuneboxApp extends StatelessWidget {
         supportedLocales: AppLocalizations.supportedLocales,
         // The wash lives behind every route rather than inside one screen, so
         // it stays put while navigating instead of sliding with the page.
-        builder: (context, child) => AppBackground(child: child!),
+        //
+        // The network bar sits above every route too, for the same reason: it
+        // describes the app, not the screen.
+        builder: (context, child) =>
+            NetworkStatusBar(child: AppBackground(child: child!)),
         home: const HomeScreen(),
       ),
     );

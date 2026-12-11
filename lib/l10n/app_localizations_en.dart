@@ -1118,4 +1118,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get castVolume => 'Speaker volume';
+
+  @override
+  String get networkOffline =>
+      'No connection. Downloads and songs already heard still play.';
+
+  @override
+  String get networkOfflineWaiting =>
+      'No connection. The music will carry on when it\'s back.';
+
+  @override
+  String get networkBackOnline => 'Back online';
 }

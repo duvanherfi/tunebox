@@ -2143,6 +2143,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Speaker volume'**
   String get castVolume;
+
+  /// No description provided for @networkOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. Downloads and songs already heard still play.'**
+  String get networkOffline;
+
+  /// No description provided for @networkOfflineWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. The music will carry on when it\'s back.'**
+  String get networkOfflineWaiting;
+
+  /// No description provided for @networkBackOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get networkBackOnline;
 }
 
 class _AppLocalizationsDelegate

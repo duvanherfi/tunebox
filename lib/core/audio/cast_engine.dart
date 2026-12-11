@@ -386,7 +386,12 @@ class _TrackMetadata extends GoogleCastMediaMetadata {
 class CastLocks {
   static const _channel = MethodChannel('com.tunebox.tunebox/cast_locks');
 
-  static Future<void> hold(bool on) => _call(on ? 'acquire' : 'release');
+  /// Who [hold] is for. The locks stay up while any holder still wants them.
+  static const castHolder = 'cast';
+  static const playbackHolder = 'playback';
+
+  static Future<void> hold(bool on, {String holder = castHolder}) =>
+      _call(on ? 'acquire' : 'release', holder);
 
   /// Keeps the app in the foreground for as long as a session is open, so
   /// deep Doze leaves it its network and honours [hold]. Must be called for

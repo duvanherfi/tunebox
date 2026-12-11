@@ -13,6 +13,7 @@ import '../../data/audio_cache.dart';
 import '../../data/device_songs.dart';
 import '../../data/downloads.dart';
 import '../../data/likes.dart';
+import '../../data/network_status.dart';
 import '../../data/resume_point.dart';
 import '../../data/settings.dart';
 import '../innertube/innertube_client.dart';
@@ -39,8 +40,9 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     this._scrobbler,
     this._likes,
     this._resume,
-    this._browseLabels,
-  ) {
+    this._browseLabels, {
+    NetworkStatus? network,
+  }) : _network = network ?? NetworkStatus.assumeOnline() {
     _wirePlayerStreams();
     _settings.addListener(_applySettings);
     // The heart in the shade is drawn from playback state, so a like made
@@ -58,6 +60,11 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   final Scrobbler _scrobbler;
   final Likes _likes;
   final ResumePoint _resume;
+
+  /// Tells a track YouTube refused from a track that could not be asked for.
+  /// The first is stepped over; the second is waited out, because skipping it
+  /// would only burn the rest of the queue against the same dead network.
+  final NetworkStatus _network;
 
   static const _likeAction = 'like';
   static const _shuffleAction = 'shuffle';
@@ -196,6 +203,46 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   /// collection happens behind the music, and a page that lands after the
   /// listener has moved on belongs to a queue that no longer exists.
   int _generation = 0;
+
+  /// Bumped by every [_playIndex], so a load that finishes — or a wait for the
+  /// network that ends — after the listener has moved on knows it is stale.
+  int _ticket = 0;
+
+  /// True while the current track is waiting for the network to come back.
+  /// Read by the interface, which says so instead of showing a frozen bar.
+  final waitingForNetwork = ValueNotifier<bool>(false);
+
+  /// Completed to abandon a wait for the network: pause and stop mean "not
+  /// now", and the music must not start on its own when the signal returns.
+  Completer<void>? _abandonWait;
+
+  /// How many tracks past the current one are fetched to disk ahead of time.
+  /// Two, so a short track followed by a tunnel still finds its successor.
+  static const _prefetchDepth = 2;
+
+  /// How far into a track the prefetch starts: late enough not to compete
+  /// with the current track's own first windows.
+  static const _prefetchDelay = Duration(seconds: 15);
+
+  Timer? _prefetchTimer;
+  bool _prefetching = false;
+
+  /// Tracks on disk only because they were fetched ahead while the cache is
+  /// switched off. They are deleted once they fall out of the window, so the
+  /// setting still means what it says.
+  final _prefetchedOnly = <String>{};
+
+  /// The stream a track served from disk was resolved to afterwards, so its
+  /// listen can still be reported to the account.
+  ({String videoId, AudioStream stream})? _lateReport;
+
+  /// CPU and Wi-Fi locks for local playback, held while playing, waiting for
+  /// the network or fetching ahead, and released a while after all three stop.
+  /// just_audio leaves ExoPlayer's wake mode off, so without these the radio
+  /// may doze between the proxy's windows with the screen off.
+  bool _playbackLocked = false;
+  Timer? _playbackIdleTimer;
+  static const _playbackIdleGrace = Duration(minutes: 1);
 
   AudioServiceRepeatMode _repeat = AudioServiceRepeatMode.none;
   bool _shuffled = false;
@@ -420,7 +467,10 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
       _savedAt = second;
       unawaited(_saveResumePoint());
     });
-    _player.playingStream.listen((_) => unawaited(_saveResumePoint()));
+    _player.playingStream.listen((_) {
+      unawaited(_saveResumePoint());
+      _syncPlaybackLocks();
+    });
 
     // Fading out is driven by position rather than by a timer: seeking, pausing
     // and speed changes all move the end of a track around, and a timer set
@@ -442,11 +492,17 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   PlaybackState _transformState() {
     final song = currentSong;
     final liked = song != null && _likes.isLiked(song.videoId);
+    // Waiting for the network is still playing as far as the session is
+    // concerned: shown paused, Android takes the service out of the
+    // foreground and an aggressive battery manager kills it before the signal
+    // is back.
+    final waiting = waitingForNetwork.value && !casting;
+    final playing = _enginePlaying || waiting;
 
     return PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
-        if (_enginePlaying) MediaControl.pause else MediaControl.play,
+        if (playing) MediaControl.pause else MediaControl.play,
         MediaControl.skipToNext,
         // Liking from the shade, where half of it happens. No stop button: the
         // system already offers a way out of a media notification, and the one
@@ -484,7 +540,9 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
       ],
       systemActions: const {MediaAction.seek},
       androidCompactActionIndices: const [0, 1, 2],
-      processingState: casting
+      processingState: waiting
+          ? AudioProcessingState.buffering
+          : casting
           ? switch (_cast.state) {
               CastPlayerState.loading => AudioProcessingState.loading,
               CastPlayerState.buffering => AudioProcessingState.buffering,
@@ -507,7 +565,7 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
               ProcessingState.ready => AudioProcessingState.ready,
               ProcessingState.completed => AudioProcessingState.completed,
             },
-      playing: _enginePlaying,
+      playing: playing,
       updatePosition: _enginePosition,
       // Never behind the playhead. libmpv's cache figure is whatever its
       // demuxer last reported and it comes back smaller than the position
@@ -792,8 +850,18 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   /// "not this one" so it can decide what plays instead. Thrown, the refusal
   /// became an unhandled async error and the music simply stopped at the tail
   /// of the track that had just finished.
+  ///
+  /// Answers false only when YouTube refused the track. A track that could not
+  /// be fetched because the network is gone is waited for and retried — that
+  /// is what stopped a queue from burning through every remaining track in
+  /// seconds the moment a phone lost signal, and then sitting silent. A call
+  /// overtaken by a newer one answers true: someone else owns the queue now.
   Future<bool> _playIndex(int index, {Duration? from}) async {
+    final ticket = ++_ticket;
     _watchtime?.cancel();
+    _prefetchTimer?.cancel();
+    _lateReport = null;
+    _endWait();
     if (index < 0 || index >= _songs.length) {
       await stop();
       return false;
@@ -801,20 +869,31 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     _index = index;
     final song = _songs[index];
     mediaItem.add(_toMediaItem(song));
+    _forgetPrefetched();
 
     if (casting) return _castIndex(song, from: from);
 
-    final AudioStream? stream;
-    try {
-      stream = await _resolve(song);
-    } catch (_) {
-      // The queue will move past this one. Republish so nothing downstream —
-      // the car especially — is left believing a track is playing when no
-      // audio ever arrived for it.
-      _loaded = false;
-      _publishState();
-      return false;
+    AudioStream? stream;
+    while (true) {
+      try {
+        stream = await _resolve(song);
+        break;
+      } catch (error) {
+        if (ticket != _ticket) return true;
+        debugPrint('PlayerService: ${song.videoId} did not open: $error');
+        if (await _network.check()) {
+          // The queue will move past this one. Republish so nothing
+          // downstream — the car especially — is left believing a track is
+          // playing when no audio ever arrived for it.
+          _loaded = false;
+          _publishState();
+          return false;
+        }
+        if (ticket != _ticket) return true;
+        if (!await _waitForNetwork(ticket)) return true;
+      }
     }
+    if (ticket != _ticket) return true;
 
     _loaded = true;
     _pending = null;
@@ -873,7 +952,180 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     if (stream case final playing?) {
       unawaited(_innertube.reportPlayback(playing));
     }
+    _schedulePrefetch();
     return true;
+  }
+
+  /// Holds the current track until the network is back. Answers false when
+  /// the wait was abandoned — paused, stopped, or overtaken by another track.
+  Future<bool> _waitForNetwork(int ticket) async {
+    final abandon = _abandonWait = Completer<void>();
+    waitingForNetwork.value = true;
+    _loaded = false;
+    // What is left of the previous track is not this one: its title has
+    // already gone from the screen and the shade.
+    await _player.stop();
+    _publishState();
+    _syncPlaybackLocks();
+    await Future.any([_network.untilOnline(), abandon.future]);
+    final wanted = !abandon.isCompleted && ticket == _ticket;
+    if (identical(_abandonWait, abandon)) _abandonWait = null;
+    if (wanted) _endWait();
+    return wanted;
+  }
+
+  void _endWait() {
+    final abandon = _abandonWait;
+    _abandonWait = null;
+    if (abandon != null && !abandon.isCompleted) abandon.complete();
+    if (!waitingForNetwork.value) return;
+    waitingForNetwork.value = false;
+    _publishState();
+    _syncPlaybackLocks();
+  }
+
+  /// Keeps the CPU and Wi-Fi up while local playback needs them; see
+  /// [_playbackLocked].
+  void _syncPlaybackLocks() {
+    final busy = !casting &&
+        (_player.playing || waitingForNetwork.value || _prefetching);
+    if (busy) {
+      _playbackIdleTimer?.cancel();
+      _playbackIdleTimer = null;
+      _setPlaybackLocks(true);
+    } else if (_playbackLocked && _playbackIdleTimer == null) {
+      _playbackIdleTimer = Timer(_playbackIdleGrace, () {
+        _playbackIdleTimer = null;
+        final stillIdle = casting ||
+            !(_player.playing || waitingForNetwork.value || _prefetching);
+        if (stillIdle) _setPlaybackLocks(false);
+      });
+    }
+  }
+
+  void _setPlaybackLocks(bool on) {
+    if (_playbackLocked == on) return;
+    _playbackLocked = on;
+    unawaited(CastLocks.hold(on, holder: CastLocks.playbackHolder));
+  }
+
+  /// Fetches the next tracks to disk a little after this one starts, so moving
+  /// on needs no network at all. This is what a phone that cuts the app's data
+  /// with the screen off — and every tunnel — actually needs: the moment one
+  /// track ends is the worst moment to have to ask YouTube for the next.
+  void _schedulePrefetch() {
+    _prefetchTimer?.cancel();
+    if (!supportsStreamCaching || casting) return;
+    _prefetchTimer = Timer(_prefetchDelay, () => unawaited(_prefetchAhead()));
+  }
+
+  Future<void> _prefetchAhead() async {
+    if (_prefetching || casting) return;
+    _prefetching = true;
+    _syncPlaybackLocks();
+    try {
+      for (var step = 1; step <= _prefetchDepth; step++) {
+        // Only what is already queued. Asking for the radio early would put
+        // its tracks ahead of anything the listener adds in the meantime, and
+        // a queue coming round on repeat is reshuffled at the wrap.
+        final at = _index + step;
+        if (at >= _songs.length) return;
+        if (!await _prefetch(_songs[at])) return;
+      }
+    } finally {
+      _prefetching = false;
+      _syncPlaybackLocks();
+    }
+  }
+
+  /// Writes [song]'s audio to its cache file. Answers false when it could
+  /// not, which ends the run: the next one would fail for the same reason.
+  Future<bool> _prefetch(Song song) async {
+    if (DeviceSongs.isLocal(song.videoId) || _downloads.has(song.videoId)) {
+      return true;
+    }
+    final file = _cache.fileFor(song.videoId);
+    if (file.existsSync()) return true;
+    // Not `.part`: that is the name LockCachingAudioSource writes under, and
+    // the same track may be streaming into it right now.
+    final partial = File('${file.path}.ahead');
+    final client = HttpClient();
+    try {
+      final stream = await _innertube.resolveStream(song.videoId);
+      await _proxy.start();
+      final request = await client.getUrl(
+        _proxy.wrap(stream.url, userAgent: stream.userAgent),
+      );
+      final response = await request.close();
+      if (response.statusCode >= 400) {
+        throw HttpException('${response.statusCode}', uri: Uri.tryParse(stream.url));
+      }
+      var written = 0;
+      final sink = partial.openWrite();
+      try {
+        await response.forEach((chunk) {
+          sink.add(chunk);
+          written += chunk.length;
+        });
+      } finally {
+        await sink.close();
+      }
+      // A relay that ends early still ends cleanly; a short file renamed into
+      // place would be served as the whole track for as long as it lives.
+      final expected = response.contentLength;
+      if (expected > 0 && written != expected) {
+        throw HttpException('short read: $written of $expected', uri: Uri.tryParse(stream.url));
+      }
+      if (file.existsSync()) {
+        await partial.delete();
+      } else {
+        await partial.rename(file.path);
+        if (_settings.cacheEnabled) {
+          unawaited(_cache.prune(_settings.cacheLimitMb * 1024 * 1024));
+        } else {
+          _prefetchedOnly.add(song.videoId);
+        }
+      }
+      return true;
+    } catch (error) {
+      debugPrint('PlayerService: prefetch of ${song.videoId} failed: $error');
+      if (partial.existsSync()) await partial.delete();
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Deletes what was fetched ahead with the cache off once it is no longer
+  /// the current track or one of the next few.
+  void _forgetPrefetched() {
+    if (_prefetchedOnly.isEmpty) return;
+    if (_settings.cacheEnabled) {
+      _prefetchedOnly.clear();
+      return;
+    }
+    final keep = {
+      for (var i = _index; i <= _index + _prefetchDepth && i < _songs.length; i++)
+        _songs[i].videoId,
+    };
+    for (final id in _prefetchedOnly.toList()) {
+      if (keep.contains(id)) continue;
+      _prefetchedOnly.remove(id);
+      final file = _cache.fileFor(id);
+      if (file.existsSync()) unawaited(file.delete());
+    }
+  }
+
+  /// Resolves a track that is playing from disk, only to report the listen.
+  /// The audio does not wait for it and a failure costs nothing but the
+  /// report.
+  Future<void> _reportFromDisk(Song song) async {
+    try {
+      final stream = await _innertube.resolveStream(song.videoId);
+      if (currentSong != song) return;
+      _lateReport = (videoId: song.videoId, stream: stream);
+      await _innertube.reportPlayback(stream);
+    } catch (_) {}
   }
 
   void _wireCast() {
@@ -1163,7 +1415,10 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
 
     _watchtime = Timer(counts, () {
       unawaited(_scrobbler.scrobble(song, startedAt));
-      if (stream case final playing?) {
+      final late = _lateReport;
+      final reported = stream ??
+          (late != null && late.videoId == song.videoId ? late.stream : null);
+      if (reported case final playing?) {
         unawaited(_innertube.reportWatchtime(playing, _enginePosition));
       }
     });
@@ -1188,6 +1443,10 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
       await _player.setFilePath(DeviceSongs.pathOf(song.videoId));
     } else if (_downloads.has(song.videoId)) {
       await _player.setFilePath(_downloads.fileFor(song.videoId).path);
+    } else if (await _openFromDisk(song)) {
+      // Fetched ahead or heard before: no network needed to start it. The
+      // listen is still reported, once the network answers.
+      unawaited(_reportFromDisk(song));
     } else {
       // Every format the answering client offered, best first. Walked rather
       // than trusted: which containers a player can open is a property of the
@@ -1268,6 +1527,27 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
     }
     // A file on this device: nothing to resolve, nothing to report.
     return null;
+  }
+
+  /// Opens [song]'s complete cache file, if there is one. LockCachingAudioSource
+  /// only renames its file into place once the whole track is in it, and the
+  /// prefetch does the same, so a file under that name is always whole.
+  ///
+  /// Not when a picture was asked for: that needs the streams, which only a
+  /// fresh resolve has.
+  Future<bool> _openFromDisk(Song song) async {
+    if (!supportsStreamCaching || _videoWanted) return false;
+    final file = _cache.fileFor(song.videoId);
+    if (!file.existsSync()) return false;
+    try {
+      await _player.setFilePath(file.path);
+      return true;
+    } catch (error) {
+      // Not a file this player can open after all: drop it and stream.
+      debugPrint('PlayerService: cached ${song.videoId} did not open: $error');
+      if (file.existsSync()) await file.delete();
+      return false;
+    }
   }
 
   /// The browsing tree a car stereo asks for.
@@ -1635,11 +1915,17 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> pause() => casting
-      ? _cast.pause()
-      : showingVideo
-          ? _video.pause()
-          : _player.pause();
+  Future<void> pause() async {
+    if (waitingForNetwork.value) {
+      // "Not now": the track stays put and play() loads it again.
+      _ticket++;
+      _endWait();
+      return;
+    }
+    if (casting) return _cast.pause();
+    if (showingVideo) return _video.pause();
+    await _player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) {
@@ -1733,7 +2019,8 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
   /// track; walking the whole queue hammering a network that is plainly not
   /// answering would be just as wrong, so the stepping is bounded.
   Future<void> _advance() async {
-    for (var refused = 0; refused < _refusalsBeforeGivingUp; refused++) {
+    var refused = 0;
+    while (refused < _refusalsBeforeGivingUp) {
       final int next;
       if (_index + 1 < _songs.length) {
         next = _index + 1;
@@ -1751,10 +2038,22 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
         // YouTube what goes with this and keep going. Silence at the end of a
         // queue is a playlist's behaviour, not a radio's.
         next = _index + 1;
+      } else if (autoplay && currentSong != null && !await _network.check()) {
+        // The radio could not be asked for, which is not the same as there
+        // being no radio: wait for the network and ask again.
+        final ticket = ++_ticket;
+        if (!await _waitForNetwork(ticket)) return;
+        continue;
       } else {
+        // The end of the queue. Paused rather than left as it was: the
+        // engine still says playing after its last track completes, and the
+        // shade and the car showed a playing track that made no sound.
+        await _player.pause();
+        _publishState();
         return;
       }
       if (await _playIndex(next)) return;
+      refused++;
     }
     await stop();
   }
@@ -1896,6 +2195,9 @@ class PlayerService extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    _ticket++;
+    _endWait();
+    _prefetchTimer?.cancel();
     _watchtime?.cancel();
     sleepAfter(null);
     if (casting) await _cast.stop();

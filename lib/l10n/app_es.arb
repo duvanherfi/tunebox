@@ -373,5 +373,8 @@
   "castSameWifi": "Tienen que estar en la misma Wi-Fi que este teléfono.",
   "castPlayingOn": "Sonando aquí",
   "castStop": "Reproducir en este teléfono",
-  "castVolume": "Volumen del altavoz"
+  "castVolume": "Volumen del altavoz",
+  "networkOffline": "Sin conexión. Las descargas y lo ya escuchado siguen sonando.",
+  "networkOfflineWaiting": "Sin conexión. La música seguirá cuando vuelva.",
+  "networkBackOnline": "Conexión recuperada"
 }

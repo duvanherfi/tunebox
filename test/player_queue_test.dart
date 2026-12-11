@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
@@ -11,6 +12,7 @@ import 'package:tunebox/data/audio_cache.dart';
 import 'package:tunebox/data/downloads.dart';
 import 'package:tunebox/data/likes.dart';
 import 'package:tunebox/data/models/song.dart';
+import 'package:tunebox/data/network_status.dart';
 import 'package:tunebox/data/play_history.dart';
 import 'package:tunebox/data/resume_point.dart';
 import 'package:tunebox/data/settings.dart';
@@ -25,6 +27,9 @@ class _StubInnertube extends InnertubeClient {
   _StubInnertube({this.unplayable = const {}, this.mix = const []});
 
   final Set<String> unplayable;
+
+  /// While true every request fails the way a phone with no route does.
+  bool offline = false;
 
   /// What [radio] answers, which is how a queue running dry is exercised.
   final List<Song> mix;
@@ -84,6 +89,7 @@ class _StubInnertube extends InnertubeClient {
   @override
   Future<AudioStream> resolveStream(String videoId, {int passes = 2}) async {
     asked.add(videoId);
+    if (offline) throw const SocketException('Network is unreachable');
     if (unplayable.contains(videoId)) {
       throw InnertubeException('Video unavailable');
     }
@@ -105,8 +111,17 @@ class _StubInnertube extends InnertubeClient {
   @override
   Future<List<Song>> radio(String videoId) async {
     radios.add(videoId);
+    if (offline) throw const SocketException('Network is unreachable');
     return mix.where((song) => song.videoId != videoId).toList();
   }
+}
+
+/// The track a proxied load was for: the proxy carries the origin URL in
+/// base64, and the stub's origin URLs end in the video id.
+String? _trackOf(String uri) {
+  final origin = Uri.parse(uri).queryParameters['u'];
+  if (origin == null) return null;
+  return utf8.decode(base64Url.decode(origin)).split('/').last;
 }
 
 Song _song(String id) => Song(
@@ -126,6 +141,7 @@ void main() {
   Future<PlayerService> build({
     Set<String> unplayable = const {},
     List<Song> mix = const [],
+    NetworkStatus? network,
   }) async {
     innertube = _StubInnertube(unplayable: unplayable, mix: mix);
     settings = Settings()
@@ -152,8 +168,13 @@ void main() {
         repeat: 'Repeat',
         radio: 'Radio',
       ),
+      network: network,
     );
   }
+
+  /// A network whose reachability is whatever the stub says it is.
+  NetworkStatus followingTheStub() =>
+      NetworkStatus(probe: () async => !innertube.offline);
 
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -223,6 +244,114 @@ void main() {
     expect(player.playbackState.value.playing, isFalse);
     // Each track tried once, not over and over.
     expect(innertube.asked.length, lessThanOrEqualTo(4));
+  });
+
+  group('without a network', () {
+    test('the next track is waited for, not skipped', () async {
+      final network = followingTheStub();
+      await build(network: network);
+      await player.setQueue([_song('a'), _song('b'), _song('c')]);
+
+      innertube.offline = true;
+      platform.player.reachTheEnd();
+      await pumpEventQueue();
+
+      // Skipping here is what burned a whole queue in seconds the moment a
+      // phone lost signal, and then left it silent at the end.
+      expect(innertube.asked, ['a', 'b']);
+      expect(player.currentSong?.videoId, 'b');
+      expect(player.waitingForNetwork.value, isTrue);
+      // Still playing as far as the session goes, or Android drops the
+      // service out of the foreground while it waits.
+      expect(player.playbackState.value.playing, isTrue);
+      expect(player.playbackState.value.processingState,
+          AudioProcessingState.buffering);
+
+      innertube.offline = false;
+      await network.check();
+      await pumpEventQueue();
+
+      expect(player.currentSong?.videoId, 'b');
+      expect(player.waitingForNetwork.value, isFalse);
+      expect(_trackOf(platform.player.loaded.last), 'b');
+      network.dispose();
+    });
+
+    test('pausing while it waits means the music does not start on its own',
+        () async {
+      final network = followingTheStub();
+      await build(network: network);
+      await player.setQueue([_song('a'), _song('b')]);
+
+      innertube.offline = true;
+      platform.player.reachTheEnd();
+      await pumpEventQueue();
+      await player.pause();
+
+      expect(player.waitingForNetwork.value, isFalse);
+      expect(player.playbackState.value.playing, isFalse);
+
+      innertube.offline = false;
+      await network.check();
+      await pumpEventQueue();
+
+      // Waiting released the engine, so there may be no player at all here.
+      final loads = platform.players.values.expand((each) => each.loaded);
+      expect(loads.map(_trackOf), isNot(contains('b')));
+      expect(player.playbackState.value.playing, isFalse);
+
+      // And play picks the same track up.
+      await player.play();
+      await pumpEventQueue();
+      expect(player.currentSong?.videoId, 'b');
+      expect(_trackOf(platform.player.loaded.last), 'b');
+      network.dispose();
+    });
+
+    test('a queue that runs dry waits for its radio rather than ending',
+        () async {
+      final network = followingTheStub();
+      await build(mix: [_song('r0')], network: network);
+      await player.setQueue([_song('a')]);
+
+      innertube.offline = true;
+      platform.player.reachTheEnd();
+      await pumpEventQueue();
+      expect(player.waitingForNetwork.value, isTrue);
+
+      innertube.offline = false;
+      await network.check();
+      await pumpEventQueue();
+
+      expect(player.currentSong?.videoId, 'r0');
+      expect(player.playbackState.value.playing, isTrue);
+      network.dispose();
+    });
+
+    test('a refusal with the network up is still stepped over', () async {
+      final network = followingTheStub();
+      await build(unplayable: {'b'}, network: network);
+      await player.setQueue([_song('a'), _song('b'), _song('c')]);
+
+      platform.player.reachTheEnd();
+      await pumpEventQueue();
+
+      expect(player.currentSong?.videoId, 'c');
+      expect(player.waitingForNetwork.value, isFalse);
+      network.dispose();
+    });
+  });
+
+  test('a queue that ends leaves the session paused, not playing silence',
+      () async {
+    await build();
+    settings.autoplay = false;
+    await player.setQueue([_song('a')]);
+
+    platform.player.reachTheEnd();
+    await pumpEventQueue();
+
+    expect(player.playbackState.value.playing, isFalse);
   });
 
   test('a queue that ran out with repeat on comes back to the top', () async {

@@ -373,5 +373,8 @@
   "castSameWifi": "They have to be on the same Wi-Fi as this phone.",
   "castPlayingOn": "Playing here",
   "castStop": "Play on this phone",
-  "castVolume": "Speaker volume"
+  "castVolume": "Speaker volume",
+  "networkOffline": "No connection. Downloads and songs already heard still play.",
+  "networkOfflineWaiting": "No connection. The music will carry on when it's back.",
+  "networkBackOnline": "Back online"
 }
