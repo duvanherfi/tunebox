@@ -18,6 +18,10 @@ reproductor que pinta la imagen y la búsqueda que encuentra el vídeo de una
 canción que no lo es. Lo que queda de ese punto son tres cosas de comprobar y
 decidir, no de programar, y están arriba del todo.
 
+- **Release 0.1.15** (`0.1.15+16`, 11 de diciembre de 2026): estabilidad sin
+  red, barra de conexión y Flutter 3.50.3 (macOS mínimo 12). Tag `v0.1.15`
+  empujado; el workflow de release espera la aprobación para firmar y publicar.
+
 - **Estabilidad sin red / Xiaomi** (11 de diciembre de 2026, en curso).
   Diagnóstico en el emulador `tunebox_test` cortando Wi‑Fi y datos con la
   pantalla apagada: al cambiar de pista sin red, `_resolve` falla, `_advance`
