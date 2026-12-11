@@ -94,11 +94,9 @@ class LocalPlaylistScreen extends StatelessWidget {
                       child: ReorderableListView.builder(
                         padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
                         itemCount: playlist.songs.length,
-                        onReorder: (from, to) => localPlaylists.move(
-                          id,
-                          from,
-                          to > from ? to - 1 : to,
-                        ),
+                        // The destination already counts the row as removed.
+                        onReorderItem: (from, to) =>
+                            localPlaylists.move(id, from, to),
                         itemBuilder: (context, index) {
                           final song = playlist.songs[index];
                           return Dismissible(

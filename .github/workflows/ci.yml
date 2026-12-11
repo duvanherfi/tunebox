@@ -99,12 +99,13 @@ jobs:
           cache: true
 
       # What `flutter build linux` links against. libsecret is
-      # flutter_secure_storage's, and lld is looked for by name inside the LLVM
+      # flutter_secure_storage's, libmpv and libepoxy are media_kit_video's,
+      # and lld is looked for by name inside the LLVM
       # directory, which the clang package alone does not fill in.
       - run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libgtk-3-dev liblzma-dev \
-            libsecret-1-dev lld llvm
+            libsecret-1-dev lld llvm libmpv-dev libepoxy-dev
 
       - run: flutter pub get
       - run: flutter build linux --release
@@ -115,6 +116,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      # flutter-action unpacks the SDK with `unzip` from Git Bash, and the
+      # current Windows image no longer ships it.
+      - run: choco install unzip --no-progress -y
 
       - uses: subosito/flutter-action@v2
         with:

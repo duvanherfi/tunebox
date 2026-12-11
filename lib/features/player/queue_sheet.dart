@@ -85,11 +85,9 @@ class _QueueSheet extends StatelessWidget {
                   // handle each row draws is the way to reorder.
                   buildDefaultDragHandles: false,
                   itemCount: items.length,
-                  onReorder: (from, to) {
-                    // ReorderableListView reports the destination as if the row
-                    // were still in place; the handler wants it after removal.
-                    playerService.moveQueueItem(from, to > from ? to - 1 : to);
-                  },
+                  // Already the index after removal, which is what the queue
+                  // wants: onReorder's raw index needed adjusting by hand.
+                  onReorderItem: playerService.moveQueueItem,
                   itemBuilder: (context, index) => _QueueRow(
                     key: ValueKey(items[index].id),
                     item: items[index],
