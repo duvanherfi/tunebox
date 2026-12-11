@@ -137,3 +137,13 @@ the device locale, so YouTube's own labels arrive translated.
 - `permission_handler` is pinned below 14 (its Gradle script does not compile
   with this toolchain), and `compileSdk` is 37 because `flutter_secure_storage`
   requires it.
+- Flutter 3.50 requires AGP ≥ 9.1.1, and `flutter_inappwebview` 6.1.5 does not
+  build with AGP 9 (`proguard-android.txt`). It is on `6.2.0-beta.3`, whose
+  Linux plugin needs WPE WebKit, which only Ubuntu 22.04 packages: it is
+  replaced by an empty stub in `third_party/` through `dependency_overrides`.
+  Move back to a stable release as soon as one exists.
+- `lint { checkReleaseBuilds = false }` in `android/app/build.gradle.kts`: AGP
+  9's lint crashes inside `file_selector_android` and failed every release
+  build. `flutter analyze` and the tests are the checks here.
+- UI imports `package:material_ui/material_ui.dart`, not
+  `package:flutter/material.dart`, which is a deprecated re-export since 3.47.

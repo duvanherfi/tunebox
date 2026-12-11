@@ -14,7 +14,7 @@ flutter gen-l10n --arb-dir=lib/l10n
 flutter build apk --debug
 ```
 
-The CI workflow uses Flutter 3.41.6. After editing either `lib/l10n/*.arb`,
+The CI workflow uses Flutter 3.50.3. After editing either `lib/l10n/*.arb`,
 keep the English and Spanish keys in sync and regenerate localizations. The
 Android release build shrinks resources; `tool/check_drawables.sh` and
 `test/android_icon_resources_test.dart` verify that Dart-referenced drawables

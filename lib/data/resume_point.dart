@@ -13,7 +13,7 @@ import 'models/song.dart';
 /// question has to be answered again by hand — and a car that connects later
 /// has nothing to offer either.
 class ResumePoint {
-  ResumePoint({File? file}) : _file = file;
+  ResumePoint({this._file});
 
   static const _fileName = 'resume.json';
 

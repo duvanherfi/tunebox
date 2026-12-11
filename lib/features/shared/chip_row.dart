@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One choice in a [ChipRow].
 typedef ChipOption = ({String label, bool selected, VoidCallback onSelected});

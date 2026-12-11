@@ -37,7 +37,7 @@ class Play {
 /// startup. A file with one JSON array is enough at this size — a database
 /// would buy indexes that a few thousand entries do not need.
 class PlayHistory {
-  PlayHistory({this.limit = 5000, File? file}) : _file = file;
+  PlayHistory({this.limit = 5000, this._file});
 
   /// Where the old, deduplicated history lived. Read once and then forgotten,
   /// so nobody loses what they listened to across the change.

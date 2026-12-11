@@ -28,10 +28,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.tunebox.tunebox"
@@ -58,6 +54,14 @@ android {
         }
     }
 
+    // Lint under AGP 9 crashes inside file_selector_android's sources ("a bug
+    // in lint or one of the libraries it depends on") and fails the release
+    // build with it. flutter analyze and the tests are this project's checks;
+    // the vital-lint pass over third-party plugins adds nothing it can act on.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Every build of a given version has to be signed by the same key or
@@ -67,6 +71,14 @@ android {
                 if (keyProperties.isEmpty) "debug" else "release",
             )
         }
+    }
+}
+
+// Outside `android`: Kotlin 2.4 turned the old `kotlinOptions` block inside it
+// into a compile error.
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

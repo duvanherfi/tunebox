@@ -15,9 +15,8 @@ import 'secure_storage.dart';
 /// real Google login, plus an `Authorization` header derived from one of them.
 /// Cookies live in secure storage and never leave the device.
 class Session extends ChangeNotifier {
-  Session({FlutterSecureStorage? storage, Future<void> Function()? forgetBrowser})
-      : _storage = storage ?? secureStorage,
-        _forgetBrowser = forgetBrowser;
+  Session({FlutterSecureStorage? storage, this._forgetBrowser})
+      : _storage = storage ?? secureStorage;
 
   static const _cookieKey = 'youtube_cookies';
   static const origin = 'https://music.youtube.com';

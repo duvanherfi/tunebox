@@ -1,0 +1,17 @@
+# Stands in for flutter_inappwebview's Linux implementation, which arrived in
+# 6.2.0-beta and is built on WPE WebKit. No current Ubuntu (24.04 and later)
+# packages WPE WebKit, so linking it would leave the Linux app unable to start
+# on most desktops — for a sign-in screen that never worked there anyway: 6.1.5
+# had no Linux implementation at all.
+#
+# A plain Dart package under the same name, with no `flutter: plugin:` section,
+# so the tooling finds no Linux implementation and Linux builds as it did
+# before. Remove this, and the override in the app's pubspec, once
+# flutter_inappwebview is back on a stable release and its Linux story suits.
+name: flutter_inappwebview_linux
+description: Empty stand-in for flutter_inappwebview's Linux implementation.
+version: 0.1.0-beta.1
+publish_to: none
+
+environment:
+  sdk: ^3.8.0

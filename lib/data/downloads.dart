@@ -17,7 +17,7 @@ import 'models/song.dart';
 /// there is exactly one query — "is this track here, and what is it called" —
 /// and a map in memory answers it.
 class Downloads extends ChangeNotifier {
-  Downloads({Directory? directory}) : _directory = directory;
+  Downloads({this._directory});
 
   static const _indexName = 'downloads.json';
 

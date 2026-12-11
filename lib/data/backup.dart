@@ -16,9 +16,7 @@ import 'play_history.dart';
 /// Backups are written where a phone's file manager can reach them, so they can
 /// be copied off the device by whatever means the owner prefers.
 class Backup {
-  Backup({required PlayHistory history, Directory? directory})
-      : _history = history,
-        _directory = directory;
+  Backup({required this._history, this._directory});
 
   static const _lastBackupKey = 'last_backup_at';
   static const _automaticKey = 'automatic_backup';

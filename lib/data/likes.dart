@@ -30,10 +30,9 @@ import 'models/song.dart';
 class Likes extends ChangeNotifier {
   Likes(
     this._innertube, {
-    File? file,
-    Duration pageGap = const Duration(milliseconds: 400),
-  })  : _file = file,
-        _pageGap = pageGap {
+    this._file,
+    this._pageGap = const Duration(milliseconds: 400),
+  }) {
     _innertube.session?.addListener(_onSessionChanged);
   }
 

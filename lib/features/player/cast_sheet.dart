@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_chrome_cast/entities.dart';
 
 import '../../core/audio/cast_engine.dart';

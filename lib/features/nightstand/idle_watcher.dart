@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Calls [onIdle] when [seconds] pass without a touch anywhere inside it.
 ///

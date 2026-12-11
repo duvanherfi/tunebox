@@ -41,7 +41,7 @@ class LocalPlaylist {
 /// keep tracks together while signed out — none of which is worth a round trip
 /// to YouTube, and one of which YouTube should not be told about at all.
 class LocalPlaylists extends ChangeNotifier {
-  LocalPlaylists({File? file}) : _file = file;
+  LocalPlaylists({this._file});
 
   static const _fileName = 'playlists.json';
 

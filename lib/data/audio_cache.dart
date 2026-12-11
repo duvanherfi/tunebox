@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 /// own guess, made silently, and thrown away oldest-first the moment it grows
 /// past what the listener allowed.
 class AudioCache {
-  AudioCache({Directory? directory}) : _directory = directory;
+  AudioCache({this._directory});
 
   Directory? _directory;
 

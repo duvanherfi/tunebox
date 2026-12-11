@@ -19,9 +19,7 @@ import 'models/playlist.dart';
 /// lives on the account; a saved collection *is* the state — losing it on
 /// restart would lose the shelf itself.
 class SavedCollections extends ChangeNotifier {
-  SavedCollections({InnertubeClient? innertube, File? file})
-      : _innertube = innertube,
-        _file = file;
+  SavedCollections({this._innertube, this._file});
 
   static const _fileName = 'saved_collections.json';
 

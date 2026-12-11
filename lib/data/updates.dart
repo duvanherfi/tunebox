@@ -122,13 +122,11 @@ class Release {
 class Updates extends ChangeNotifier {
   Updates({
     http.Client? httpClient,
-    Directory? directory,
+    this._directory,
     Uri? endpoint,
-    AppVersion? installed,
+    this._installed,
   })  : _http = httpClient ?? http.Client(),
-        _directory = directory,
-        _endpoint = endpoint ?? _releasesEndpoint,
-        _installed = installed;
+        _endpoint = endpoint ?? _releasesEndpoint;
 
   static final _releasesEndpoint = Uri.parse(
     'https://api.github.com/repos/duvanherfi/tunebox/releases/latest',

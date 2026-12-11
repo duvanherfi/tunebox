@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 0.1.14+15
 
 environment:
-  sdk: ^3.11.4
+  sdk: ^3.13.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -45,7 +45,7 @@ dependencies:
   audio_service:
   flutter_secure_storage:
   crypto:
-  flutter_inappwebview:
+  flutter_inappwebview: ^6.2.0-beta.3
   shared_preferences:
   path_provider:
   share_plus:
@@ -85,6 +85,9 @@ dependencies:
   # back at once instead of on the next retry. Reachability itself is
   # settled by a socket to YouTube: a link is not a route.
   connectivity_plus: ^7.3.1
+  # Material left the framework in Flutter 3.47: package:flutter/material.dart
+  # is a deprecated re-export of this, and the widgets now come from here.
+  material_ui: ^1.13.0
 
 dev_dependencies:
   flutter_test:
@@ -143,3 +146,9 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+dependency_overrides:
+  # flutter_inappwebview 6.2.0-beta's Linux implementation needs WPE WebKit,
+  # which no current Ubuntu packages. See the stub's pubspec for the reasoning.
+  flutter_inappwebview_linux:
+    path: third_party/flutter_inappwebview_linux

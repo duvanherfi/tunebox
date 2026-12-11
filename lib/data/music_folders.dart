@@ -35,9 +35,8 @@ class MusicFolder {
 /// security-scoped bookmark. Everywhere else there is no sandbox to satisfy and
 /// the path on its own is enough.
 class MusicFolders extends ChangeNotifier {
-  MusicFolders({File? file, FolderBookmarks? bookmarks})
-      : _file = file,
-        _bookmarks = bookmarks ?? FolderBookmarks.forPlatform();
+  MusicFolders({this._file, FolderBookmarks? bookmarks})
+      : _bookmarks = bookmarks ?? FolderBookmarks.forPlatform();
 
   static const _fileName = 'music_folders.json';
 

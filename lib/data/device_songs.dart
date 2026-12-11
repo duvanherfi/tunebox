@@ -15,9 +15,8 @@ import 'music_folders.dart';
 /// folder is the artist, which is exactly what a well-kept music folder encodes
 /// anyway.
 class DeviceSongs extends ChangeNotifier {
-  DeviceSongs({List<Directory>? roots, Set<String>? extensions, this.folders})
-      : _roots = roots,
-        _extensions = extensions ?? extensionsFor(Platform.operatingSystem);
+  DeviceSongs({this._roots, Set<String>? extensions, this.folders})
+      : _extensions = extensions ?? extensionsFor(Platform.operatingSystem);
 
   /// Containers both players open. The rest is decided per platform, because a
   /// row that cannot be opened is worse than a row that is missing: it looks

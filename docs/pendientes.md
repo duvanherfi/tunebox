@@ -44,10 +44,29 @@ decidir, no de programar, y están arriba del todo.
   - Ojo: sin red InnerTube envuelve el error de socket en
     `InnertubeException`, así que la clasificación se hace con la sonda de
     `NetworkStatus`, no con el tipo de excepción.
-  - Sin commitear todavía. `android/gradle.properties` y
-    `analysis_options.yaml` aparecieron modificados por herramientas (migrador
-    de Flutter 3.47.4 de fvm), no por este cambio: no van en el commit.
+  - Commit `b33c2b7`.
   - Fuera de este hilo: pedir la exención de batería / autoarranque MIUI.
+
+- **Flutter 3.41.6 → 3.50.3** (11 de diciembre de 2026, en curso).
+  - [x] `material.dart` → `material_ui` (dart fix, 72 archivos); SDK de Dart
+        ≥ 3.13 y los constructores al lint `prefer_initializing_formals`.
+  - [x] Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20; `kotlin { compilerOptions }`;
+        flags del migrador (`builtInKotlin=false`, `newDsl=false`).
+  - [x] `flutter_inappwebview` 6.2.0-beta.3: la estable no compila con AGP 9.
+        Volver a una estable cuando salga.
+  - [x] Lint de release desactivado: AGP 9 se cuelga en `file_selector_android`.
+  - [x] Analyze limpio (los 2 `onReorder` de siempre), 399 tests, APK debug y
+        release; en el emulador la release suena, notifica y abre el login.
+  - [x] Linux: la beta trae un plugin sobre WPE WebKit, que solo empaqueta
+        Ubuntu 22.04. Sustituido por un stub vacío
+        (`third_party/flutter_inappwebview_linux` + `dependency_overrides`):
+        Linux queda como antes (sin login, como con la 6.1.5).
+  - [ ] Ver el CI completo en verde (Linux, Windows, macOS no se compilaron
+        aquí).
+  - [ ] macOS: Flutter migró el proyecto a SwiftPM y subió el Podfile a
+        macOS 12.0; sin compilar aquí por falta de CocoaPods.
+  - [ ] Sin probar: iniciar sesión de verdad con la beta (captura de cookies),
+        macOS (aquí no hay CocoaPods) y Windows.
 
 - **Release 0.1.14** (`0.1.14+15`, 2 de diciembre de 2026): voz "pon X en
   TuneBox" y volumen de Cast. Tag `v0.1.14` empujado; el workflow de release
