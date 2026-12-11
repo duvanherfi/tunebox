@@ -65,8 +65,9 @@ decidir, no de programar, y están arriba del todo.
         aquí).
   - [ ] macOS: Flutter migró el proyecto a SwiftPM y subió el Podfile a
         macOS 12.0; sin compilar aquí por falta de CocoaPods.
-  - [ ] Sin probar: iniciar sesión de verdad con la beta (captura de cookies),
-        macOS (aquí no hay CocoaPods) y Windows.
+  - [x] Inicio de sesión con la beta en el emulador (release, Flutter 3.50.3):
+        funciona.
+  - [ ] Sin probar: macOS (aquí no hay CocoaPods) y Windows.
 
 - **Release 0.1.14** (`0.1.14+15`, 2 de diciembre de 2026): voz "pon X en
   TuneBox" y volumen de Cast. Tag `v0.1.14` empujado; el workflow de release
